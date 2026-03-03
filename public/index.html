@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Markdown 渲染器</title>
+  <!-- Markdown rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+  <!-- Math rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
+  <!-- Code highlighting -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/languages/javascript.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/languages/python.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/languages/typescript.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/languages/bash.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/languages/json.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/languages/css.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/languages/xml.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: #f0f2f5;
+      min-height: 100vh;
+    }
+
+    /* Top bar */
+    .topbar {
+      background: #fff;
+      border-bottom: 1px solid #e0e0e0;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .topbar h1 {
+      font-size: 18px;
+      font-weight: 600;
+      color: #333;
+    }
+    .topbar .actions {
+      display: flex;
+      gap: 8px;
+    }
+    .topbar button {
+      padding: 6px 16px;
+      border: 1px solid #d0d0d0;
+      background: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #555;
+      transition: all 0.15s;
+    }
+    .topbar button:hover {
+      background: #f5f5f5;
+      border-color: #bbb;
+    }
+    .topbar button.primary {
+      background: #4a90d9;
+      color: #fff;
+      border-color: #4a90d9;
+    }
+    .topbar button.primary:hover {
+      background: #3a7bc8;
+    }
+
+    /* Drop zone */
+    .dropzone-wrapper {
+      max-width: 900px;
+      margin: 40px auto;
+      padding: 0 24px;
+    }
+    .dropzone {
+      border: 2px dashed #c0c0c0;
+      border-radius: 12px;
+      padding: 60px 40px;
+      text-align: center;
+      background: #fff;
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    .dropzone.dragover {
+      border-color: #4a90d9;
+      background: #f0f6ff;
+    }
+    .dropzone-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+      color: #999;
+    }
+    .dropzone h2 {
+      font-size: 18px;
+      color: #555;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+    .dropzone p {
+      font-size: 14px;
+      color: #999;
+    }
+    .dropzone input[type="file"] {
+      display: none;
+    }
+
+    /* Filename display */
+    .filename-bar {
+      display: none;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 8px 24px;
+      font-size: 13px;
+      color: #666;
+    }
+    .filename-bar.visible {
+      display: block;
+    }
+    .filename-bar span {
+      background: #e8f0fe;
+      padding: 3px 10px;
+      border-radius: 4px;
+      color: #3367d6;
+      font-weight: 500;
+    }
+
+    /* Rendered output */
+    .output-wrapper {
+      display: none;
+      max-width: 900px;
+      margin: 16px auto 60px;
+      padding: 0 24px;
+    }
+    .output-wrapper.visible {
+      display: block;
+    }
+    .rendered {
+      background: #fff;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 48px 56px;
+      line-height: 1.75;
+      font-size: 15px;
+      color: #333;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+
+    /* ---- Markdown content styles (screenshot-friendly) ---- */
+    .rendered h1 {
+      font-size: 28px;
+      font-weight: 700;
+      margin: 32px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #e8e8e8;
+      color: #1a1a1a;
+    }
+    .rendered h1:first-child { margin-top: 0; }
+    .rendered h2 {
+      font-size: 22px;
+      font-weight: 600;
+      margin: 28px 0 12px;
+      color: #222;
+    }
+    .rendered h3 {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 24px 0 10px;
+      color: #333;
+    }
+    .rendered h4 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 20px 0 8px;
+      color: #444;
+    }
+    .rendered p {
+      margin: 12px 0;
+    }
+    .rendered ul, .rendered ol {
+      margin: 12px 0;
+      padding-left: 28px;
+    }
+    .rendered li {
+      margin: 4px 0;
+    }
+    .rendered li > ul, .rendered li > ol {
+      margin: 4px 0;
+    }
+    .rendered blockquote {
+      margin: 16px 0;
+      padding: 12px 20px;
+      border-left: 4px solid #4a90d9;
+      background: #f7f9fc;
+      color: #555;
+      border-radius: 0 6px 6px 0;
+    }
+    .rendered blockquote p {
+      margin: 4px 0;
+    }
+    .rendered code {
+      font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+      background: #f4f4f4;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.9em;
+      color: #d63384;
+    }
+    .rendered pre {
+      margin: 16px 0;
+      border-radius: 8px;
+      overflow-x: auto;
+      background: #f6f8fa;
+      border: 1px solid #e8e8e8;
+    }
+    .rendered pre code {
+      display: block;
+      padding: 16px 20px;
+      background: none;
+      color: #333;
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+    .rendered table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 14px;
+    }
+    .rendered thead th {
+      background: #f0f2f5;
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 14px;
+      border: 1px solid #ddd;
+    }
+    .rendered tbody td {
+      padding: 9px 14px;
+      border: 1px solid #ddd;
+    }
+    .rendered tbody tr:nth-child(even) {
+      background: #fafafa;
+    }
+    .rendered hr {
+      margin: 24px 0;
+      border: none;
+      border-top: 1px solid #e0e0e0;
+    }
+    .rendered a {
+      color: #4a90d9;
+      text-decoration: none;
+    }
+    .rendered a:hover {
+      text-decoration: underline;
+    }
+    .rendered img {
+      max-width: 100%;
+      border-radius: 6px;
+      margin: 12px 0;
+    }
+    .rendered strong {
+      font-weight: 600;
+      color: #1a1a1a;
+    }
+
+    /* KaTeX blocks */
+    .rendered .katex-display {
+      margin: 20px 0;
+      overflow-x: auto;
+    }
+    .rendered .katex {
+      font-size: 1.05em;
+    }
+
+    /* Checkbox lists */
+    .rendered input[type="checkbox"] {
+      margin-right: 6px;
+    }
+
+    /* Print-friendly */
+    @media print {
+      .topbar, .dropzone-wrapper { display: none; }
+      .output-wrapper { margin: 0; padding: 0; }
+      .rendered { border: none; box-shadow: none; padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>Markdown 渲染器</h1>
+  <div class="actions">
+    <button id="btnReset">重新上傳</button>
+    <button id="btnPrint" class="primary">列印 / 另存 PDF</button>
+  </div>
+</div>
+
+<div class="dropzone-wrapper" id="dropzoneWrapper">
+  <div class="dropzone" id="dropzone">
+    <div class="dropzone-icon">📄</div>
+    <h2>拖放 .md 檔案到這裡</h2>
+    <p>或點擊此處選擇檔案</p>
+    <input type="file" id="fileInput" accept=".md,.markdown,.txt">
+  </div>
+</div>
+
+<div class="filename-bar" id="filenameBar">
+  檔案：<span id="filenameTxt"></span>
+</div>
+
+<div class="output-wrapper" id="outputWrapper">
+  <div class="rendered" id="rendered"></div>
+</div>
+
+<script>
+  // ---- Markdown + KaTeX setup ----
+  const renderer = new marked.Renderer();
+
+  // Configure marked
+  marked.setOptions({
+    renderer,
+    gfm: true,
+    breaks: false,
+    pedantic: false,
+  });
+
+  // Render math with KaTeX (process before marked)
+  function renderMath(text) {
+    // Block math: $$...$$
+    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (match, math) => {
+      try {
+        return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false });
+      } catch (e) {
+        return match;
+      }
+    });
+    // Inline math: $...$  (not greedy, avoid $$)
+    text = text.replace(/(?<!\$)\$(?!\$)(.+?)(?<!\$)\$(?!\$)/g, (match, math) => {
+      try {
+        return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false });
+      } catch (e) {
+        return match;
+      }
+    });
+    return text;
+  }
+
+  function renderMarkdown(mdText) {
+    // Pre-process math (protect from marked)
+    const mathBlocks = [];
+    let processed = mdText;
+
+    // Protect block math
+    processed = processed.replace(/\$\$([\s\S]+?)\$\$/g, (match) => {
+      const idx = mathBlocks.length;
+      mathBlocks.push(match);
+      return `%%MATHBLOCK_${idx}%%`;
+    });
+
+    // Protect inline math
+    processed = processed.replace(/(?<!\$)\$(?!\$)(.+?)(?<!\$)\$(?!\$)/g, (match) => {
+      const idx = mathBlocks.length;
+      mathBlocks.push(match);
+      return `%%MATHBLOCK_${idx}%%`;
+    });
+
+    // Render markdown
+    let html = marked.parse(processed);
+
+    // Restore and render math
+    html = html.replace(/%%MATHBLOCK_(\d+)%%/g, (match, idx) => {
+      const original = mathBlocks[parseInt(idx)];
+      return renderMath(original);
+    });
+
+    return html;
+  }
+
+  // ---- Highlight code blocks after render ----
+  function highlightCode() {
+    document.querySelectorAll('.rendered pre code').forEach(block => {
+      hljs.highlightElement(block);
+    });
+  }
+
+  // ---- File handling ----
+  function handleFile(file) {
+    if (!file) return;
+    if (!file.name.match(/\.(md|markdown|txt)$/i)) {
+      alert('請上傳 .md 或 .markdown 檔案');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const mdText = e.target.result;
+      const html = renderMarkdown(mdText);
+
+      document.getElementById('rendered').innerHTML = html;
+      highlightCode();
+
+      document.getElementById('filenameTxt').textContent = file.name;
+      document.getElementById('filenameBar').classList.add('visible');
+      document.getElementById('dropzoneWrapper').style.display = 'none';
+      document.getElementById('outputWrapper').classList.add('visible');
+    };
+    reader.readAsText(file, 'UTF-8');
+  }
+
+  // ---- Drag & Drop ----
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', () => {
+    dropzone.classList.remove('dragover');
+  });
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    handleFile(file);
+  });
+
+  // ---- Buttons ----
+  document.getElementById('btnReset').addEventListener('click', () => {
+    document.getElementById('dropzoneWrapper').style.display = 'block';
+    document.getElementById('outputWrapper').classList.remove('visible');
+    document.getElementById('filenameBar').classList.remove('visible');
+    document.getElementById('rendered').innerHTML = '';
+    fileInput.value = '';
+  });
+
+  document.getElementById('btnPrint').addEventListener('click', () => {
+    window.print();
+  });
+</script>
+
+</body>
+</html>
